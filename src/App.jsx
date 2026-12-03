@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -9,28 +9,38 @@ import {
   useLocation,
   useSearchParams,
 } from 'react-router-dom'
-import { motion, MotionConfig } from 'framer-motion'
+import {
+  motion,
+  MotionConfig,
+  AnimatePresence,
+  animate,
+  useInView,
+  useReducedMotion,
+} from 'framer-motion'
 import {
   Menu,
   X,
   ArrowRight,
   ArrowUp,
+  ArrowUpRight,
   Phone,
   Mail,
   MapPin,
-  Zap,
-  Settings,
-  Wrench,
-  Building2,
-  Truck,
-  FileText,
-  Package,
-  Gauge,
   Download,
-  ClipboardList,
+  Check,
+  Plus,
+  Minus,
+  Navigation,
+  MessageCircle,
+  Factory,
+  Landmark,
+  Building2,
+  Home as HomeIcon,
 } from 'lucide-react'
+import Illustration from './components/Illustrations'
 import {
   company,
+  socials,
   stats,
   navLinks,
   generatorBrands,
@@ -38,12 +48,16 @@ import {
   electricalItems,
   quoteOptions,
   services,
+  whyUs,
+  sectors,
   clients,
+  caseStudies,
+  faqs,
   values,
   management,
 } from './data/company'
 
-/* ---------- small helpers ---------- */
+/* ================= helpers ================= */
 
 function usePageTitle(title) {
   useEffect(() => {
@@ -69,6 +83,47 @@ function ScrollManager() {
   return null
 }
 
+// Fades a block in when it scrolls into view
+function Reveal({ children, delay = 0, className }) {
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 28 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.6, delay, ease: 'easeOut' }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+// Number that counts up when it scrolls into view
+function CountUp({ to, suffix = '' }) {
+  const ref = useRef(null)
+  const inView = useInView(ref, { once: true, margin: '-40px' })
+  const reduce = useReducedMotion()
+  const [val, setVal] = useState(0)
+
+  useEffect(() => {
+    if (!inView || reduce) return
+    const controls = animate(0, to, {
+      duration: 1.8,
+      ease: 'easeOut',
+      onUpdate: (v) => setVal(Math.round(v)),
+    })
+    return () => controls.stop()
+  }, [inView, reduce, to])
+
+  const shown = reduce ? to : val
+  return (
+    <span ref={ref}>
+      {shown.toLocaleString('en-US')}
+      {suffix}
+    </span>
+  )
+}
+
 function Logo({ light = false }) {
   const [failed, setFailed] = useState(false)
   if (failed) {
@@ -89,29 +144,129 @@ function Logo({ light = false }) {
   )
 }
 
-// Picture that quietly disappears if the image cannot load
-function SafeImage({ src, alt }) {
+// Shows a photo; if it cannot load, shows the matching illustration instead
+function PhotoOrArt({ src, alt, art }) {
   const [failed, setFailed] = useState(false)
-  if (!src || failed) return null
+  if (!src || failed) {
+    return (
+      <div className="photo-art">
+        <Illustration name={art} />
+      </div>
+    )
+  }
   return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} />
 }
 
-/* ---------- header and footer ---------- */
+// Client logo; if it cannot load, the client's name is shown
+function ClientLogo({ client }) {
+  const [failed, setFailed] = useState(false)
+  if (!client.logo || failed) {
+    return <span className="client-name">{client.name}</span>
+  }
+  return (
+    <img
+      src={client.logo}
+      alt={client.name}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+// Client card: logo with the name underneath (name only if the logo cannot load)
+function ClientCard({ client }) {
+  const [failed, setFailed] = useState(false)
+  const hasLogo = client.logo && !failed
+  return (
+    <div className="client-card">
+      <div className="client-logo">
+        {hasLogo ? (
+          <img
+            src={client.logo}
+            alt={client.name}
+            loading="lazy"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <span className="client-name">{client.name}</span>
+        )}
+      </div>
+      {hasLogo && <p>{client.name}</p>}
+    </div>
+  )
+}
+
+/* ================= social icons ================= */
+
+function SocialIcon({ id }) {
+  if (id === 'whatsapp') return <MessageCircle size={20} />
+  const common = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true }
+  if (id === 'facebook') {
+    return (
+      <svg {...common}>
+        <path d="M13.5 21v-7.5h2.6l.5-3.1h-3.1V8.5c0-.9.4-1.6 1.7-1.6h1.5V4.2c-.3 0-1.2-.2-2.3-.2-2.4 0-4 1.5-4 4.1v2.3H7.8v3.1h2.6V21h3.1z" />
+      </svg>
+    )
+  }
+  if (id === 'linkedin') {
+    return (
+      <svg {...common}>
+        <circle cx="6.6" cy="6.6" r="1.9" />
+        <rect x="4.9" y="9.3" width="3.4" height="9.8" rx="0.4" />
+        <path d="M10.2 9.3h3.2v1.4c.5-.9 1.6-1.7 3.2-1.7 3 0 3.7 1.9 3.7 4.5v5.6h-3.4v-5c0-1.2-.1-2.4-1.6-2.4s-1.8 1.1-1.8 2.3v5.1h-3.3V9.3z" />
+      </svg>
+    )
+  }
+  if (id === 'youtube') {
+    return (
+      <svg {...common}>
+        <path d="M21 8.2c-.2-.9-.9-1.5-1.8-1.7C17.7 6.2 12 6.2 12 6.2s-5.7 0-7.2.3c-.9.2-1.6.8-1.8 1.7C2.7 9.6 2.7 12 2.7 12s0 2.4.3 3.8c.2.9.9 1.5 1.8 1.7 1.5.3 7.2.3 7.2.3s5.7 0 7.2-.3c.9-.2 1.6-.8 1.8-1.7.3-1.4.3-3.8.3-3.8s0-2.4-.3-3.8zM10.2 14.7V9.3l4.6 2.7-4.6 2.7z" />
+      </svg>
+    )
+  }
+  return null
+}
+
+// Shows only the social links that have a real URL in company.js
+function SocialLinks() {
+  const active = socials.filter((s) => s.url)
+  return (
+    <ul className="social">
+      <li>
+        <a href={`mailto:${company.email}`} aria-label="Email RANPOWER" title="Email">
+          <Mail size={20} />
+        </a>
+      </li>
+      <li>
+        <a href={`tel:${company.phones[0].tel}`} aria-label="Call RANPOWER" title="Call">
+          <Phone size={20} />
+        </a>
+      </li>
+      {active.map((s) => (
+        <li key={s.id}>
+          <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={`RANPOWER on ${s.label}`} title={s.label}>
+            <SocialIcon id={s.id} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/* ================= header and footer ================= */
 
 function Header() {
   const [open, setOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   return (
-    <header className="site-header">
-      <div className="utility">
-        <div className="container utility-inner">
-          <span>Sales and service, Dhaka</span>
-          <span className="utility-links">
-            <a href={`tel:${company.phones[0].tel}`}>{company.phones[0].display}</a>
-            <a href={`mailto:${company.email}`}>{company.email}</a>
-          </span>
-        </div>
-      </div>
+    <header className={`site-header ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="container nav-row">
         <Link to="/" className="brand" aria-label="RANPOWER home">
           <Logo />
@@ -127,7 +282,7 @@ function Header() {
               {l.label}
             </NavLink>
           ))}
-          <Link to="/quote" className="btn btn-accent nav-cta">
+          <Link to="/quote" className="btn btn-primary nav-cta">
             Request a quote
           </Link>
         </nav>
@@ -155,6 +310,7 @@ function Footer() {
             Sales and service of diesel generators, elevators and electrical
             equipment in Bangladesh.
           </p>
+          <SocialLinks />
         </div>
 
         <div>
@@ -174,11 +330,12 @@ function Footer() {
             <li><Link to="/services">Services</Link></li>
             <li><Link to="/clients">Clients</Link></li>
             <li><Link to="/contact">Contact</Link></li>
+            <li><Link to="/quote">Request a quote</Link></li>
           </ul>
         </div>
 
         <div>
-          <h3>Contact</h3>
+          <h3>Get in touch</h3>
           <ul className="footer-contact">
             <li>
               <Mail size={16} />
@@ -192,9 +349,9 @@ function Footer() {
             ))}
             <li>
               <MapPin size={16} />
-              <span>
+              <a href={company.mapLink} target="_blank" rel="noopener noreferrer">
                 {company.offices[1].lines.join(', ')}
-              </span>
+              </a>
             </li>
           </ul>
         </div>
@@ -217,16 +374,46 @@ function Footer() {
   )
 }
 
-/* ---------- shared page pieces ---------- */
+/* ================= shared pieces ================= */
 
 function PageHeader({ title, intro }) {
   return (
     <section className="page-header">
       <div className="container">
-        <h1>{title}</h1>
-        {intro && <p>{intro}</p>}
+        <motion.h1
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+        >
+          {title}
+        </motion.h1>
+        {intro && (
+          <motion.p
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.1, ease: 'easeOut' }}
+          >
+            {intro}
+          </motion.p>
+        )}
       </div>
     </section>
+  )
+}
+
+function SectionHead({ title, text, link, to }) {
+  return (
+    <Reveal className="section-head">
+      <div>
+        <h2>{title}</h2>
+        {text && <p className="section-text">{text}</p>}
+      </div>
+      {link && (
+        <Link to={to} className="text-link">
+          {link} <ArrowRight size={16} />
+        </Link>
+      )}
+    </Reveal>
   )
 }
 
@@ -234,14 +421,58 @@ function CtaBand() {
   return (
     <section className="cta-band">
       <div className="container cta-inner">
-        <h2>Tell us what you need and we will reply with a quote.</h2>
-        <div className="cta-actions">
+        <Reveal>
+          <h2>Need power, a lift or electrical equipment? Tell us what you need.</h2>
+          <p>We will reply with a quote. You can also call us directly.</p>
+        </Reveal>
+        <Reveal delay={0.1} className="cta-actions">
           <Link to="/quote" className="btn btn-light">
             Request a quote <ArrowRight size={18} />
           </Link>
           <a href={`tel:${company.phones[0].tel}`} className="btn btn-outline-light">
             <Phone size={18} /> {company.phones[0].display}
           </a>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
+function Faq() {
+  const [open, setOpen] = useState(0)
+  return (
+    <section className="section section-tint">
+      <div className="container faq-wrap">
+        <SectionHead title="Common questions" text="Quick answers before you get in touch." />
+        <div className="faq">
+          {faqs.map((f, i) => {
+            const isOpen = open === i
+            return (
+              <div key={f.q} className={`faq-item ${isOpen ? 'is-open' : ''}`}>
+                <button
+                  className="faq-q"
+                  onClick={() => setOpen(isOpen ? -1 : i)}
+                  aria-expanded={isOpen}
+                >
+                  <span>{f.q}</span>
+                  {isOpen ? <Minus size={20} /> : <Plus size={20} />}
+                </button>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.3, ease: 'easeInOut' }}
+                      className="faq-a"
+                    >
+                      <p>{f.a}</p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )
+          })}
         </div>
       </div>
     </section>
@@ -321,7 +552,7 @@ function InquiryForm({ variant }) {
         Message
         <textarea name="message" rows="5" required />
       </label>
-      <button type="submit" className="btn btn-accent">
+      <button type="submit" className="btn btn-primary">
         {isQuote ? 'Send quote request' : 'Send message'} <ArrowRight size={18} />
       </button>
       <p className="form-note">
@@ -331,171 +562,279 @@ function InquiryForm({ variant }) {
   )
 }
 
-/* ---------- home page ---------- */
+/* ================= home page ================= */
 
 const rise = {
-  hidden: { opacity: 0, y: 18 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } },
+  hidden: { opacity: 0, y: 22 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: 'easeOut' } },
 }
 const stagger = { show: { transition: { staggerChildren: 0.12 } } }
 
-function Hero() {
-  const plateRows = [
-    ['Generators', 'Diesel generator sets, Perkins (UK), Cummins (USA) and other brands'],
-    ['Elevators', 'Lifts, lift parts and accessories'],
-    ['Electrical', 'AVR and stabilizers, UPS, IPS, substation equipment'],
-    ['Service', 'Import, installation and after-sales service'],
-    ['Office', 'Uttara, Dhaka'],
+function HeroScene() {
+  const chips = [
+    { text: 'Perkins (UK)', cls: 'chip-a', d: 5 },
+    { text: 'Cummins (USA)', cls: 'chip-b', d: 6.5 },
+    { text: 'Installation and service', cls: 'chip-c', d: 5.5 },
   ]
+  return (
+    <motion.div
+      className="scene"
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.7, delay: 0.25, ease: 'easeOut' }}
+    >
+      <div className="scene-ring ring-1" aria-hidden="true" />
+      <div className="scene-ring ring-2" aria-hidden="true" />
+      <div className="scene-art">
+        <Illustration name="generator" />
+      </div>
+      {chips.map((c) => (
+        <motion.span
+          key={c.text}
+          className={`scene-chip ${c.cls}`}
+          animate={{ y: [0, -9, 0] }}
+          transition={{ duration: c.d, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <Check size={14} /> {c.text}
+        </motion.span>
+      ))}
+    </motion.div>
+  )
+}
+
+function Hero() {
   return (
     <section className="hero">
       <div className="container hero-grid">
         <motion.div variants={stagger} initial="hidden" animate="show">
           <motion.h1 variants={rise}>
-            Generators, lifts and electrical equipment, supplied and serviced across Bangladesh.
+            Reliable power for industries, banks and buildings.
           </motion.h1>
           <motion.p variants={rise} className="hero-lead">
-            RANPOWER is a sales and service company. We focus on the right brand,
-            the right quality, supply on time and strong after-sales service.
+            RANPOWER supplies, installs and services diesel generators,
+            elevators and electrical equipment across Bangladesh.
           </motion.p>
           <motion.div variants={rise} className="hero-actions">
-            <Link to="/quote" className="btn btn-accent">
+            <Link to="/quote" className="btn btn-primary">
               Request a quote <ArrowRight size={18} />
             </Link>
-            <a href={`tel:${company.phones[0].tel}`} className="btn btn-outline-light">
-              <Phone size={18} /> {company.phones[0].display}
-            </a>
+            <Link to="/products" className="btn btn-ghost">
+              Explore products
+            </Link>
           </motion.div>
+          <motion.ul variants={rise} className="hero-points">
+            <li><Check size={18} /> Perkins (UK) and Cummins (USA) generators</li>
+            <li><Check size={18} /> Lifts, spare parts and electrical equipment</li>
+            <li><Check size={18} /> Installation and after-sales service</li>
+          </motion.ul>
         </motion.div>
-
-        <motion.div
-          className="plate"
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.35, ease: 'easeOut' }}
-        >
-          <p className="plate-title">{company.legalName}</p>
-          <dl>
-            {plateRows.map(([k, v]) => (
-              <div key={k} className="plate-row">
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </motion.div>
+        <HeroScene />
       </div>
     </section>
   )
 }
 
-function StatsBand() {
+function ClientMarquee() {
+  const doubled = [...clients, ...clients]
   return (
-    <section className="stats">
-      <div className="container stats-grid">
-        {stats.map((s) => (
-          <div key={s.label}>
-            <strong>{s.value}</strong>
-            <span>{s.label}</span>
-          </div>
-        ))}
+    <section className="trust">
+      <div className="container">
+        <p className="trust-label">Trusted by organisations across Bangladesh</p>
+      </div>
+      <div className="marquee">
+        <div className="marquee-track">
+          {doubled.map((c, i) => (
+            <span key={`${c.name}-${i}`} className="marquee-item" aria-hidden={i >= clients.length}>
+              <ClientLogo client={c} />
+            </span>
+          ))}
+        </div>
       </div>
     </section>
   )
 }
 
-const supplyRows = [
-  { id: 'generators', icon: Zap, title: 'Diesel generators', text: 'Generator sets with Perkins (UK), Cummins (USA) and other brands.' },
-  { id: 'spare-parts', icon: Settings, title: 'Generator spare parts', text: 'Spare parts to keep your generator running.' },
-  { id: 'elevators', icon: Building2, title: 'Elevators and parts', text: 'Cabin, guide, door, traction, safety and electric systems.' },
-  { id: 'electrical', icon: Gauge, title: 'Electrical equipment', text: 'AVR and stabilizers, transformers, switchgear, UPS and IPS.' },
+const bento = [
+  { id: 'generators', size: 'wide', art: 'generator', title: 'Diesel generators', text: 'Generator sets with Perkins (UK), Cummins (USA) and other brands, installed and serviced by our team.' },
+  { id: 'elevators', size: 'narrow', art: 'elevator', title: 'Elevators and parts', text: 'Lift parts for cabin, guide, door, traction, safety and electric systems.' },
+  { id: 'spare-parts', size: 'narrow', art: 'parts', title: 'Generator spare parts', text: 'Spare parts to keep your generator running.' },
+  { id: 'electrical', size: 'wide', art: 'switchgear', title: 'Electrical equipment', text: 'AVR and stabilizers, transformers, switchgear, PFI plant, UPS and IPS.' },
 ]
+
+function Bento() {
+  return (
+    <div className="bento">
+      {bento.map((b, i) => (
+        <Reveal key={b.id} delay={i * 0.08} className={`bento-item bento-${b.size}`}>
+          <Link to={`/products#${b.id}`} className="bento-card">
+            <div className="bento-copy">
+              <h3>{b.title}</h3>
+              <p>{b.text}</p>
+              <span className="text-link">
+                View <ArrowRight size={16} />
+              </span>
+            </div>
+            <div className="bento-art">
+              <Illustration name={b.art} />
+            </div>
+          </Link>
+        </Reveal>
+      ))}
+    </div>
+  )
+}
+
+function BrandGrid() {
+  return (
+    <div className="brand-grid">
+      {generatorBrands.map((b, i) => (
+        <Reveal key={b.id} delay={i * 0.1}>
+          <Link to={`/quote?product=${encodeURIComponent(b.quote)}`} className="brand-card">
+            <div className="brand-media">
+              <PhotoOrArt src={b.image} alt={b.title} art="generator" />
+            </div>
+            <div className="brand-body">
+              <h3>{b.title}</h3>
+              <p>{b.text}</p>
+              <span className="text-link">
+                Ask for a quote <ArrowRight size={16} />
+              </span>
+            </div>
+          </Link>
+        </Reveal>
+      ))}
+    </div>
+  )
+}
+
+const sectorIcons = { industries: Factory, banks: Landmark, commercial: Building2, residential: HomeIcon }
 
 function HomePage() {
   usePageTitle('')
   return (
     <>
       <Hero />
-      <StatsBand />
+      <ClientMarquee />
 
       <section className="section">
         <div className="container">
-          <div className="section-head">
-            <h2>What we supply</h2>
-            <Link to="/products" className="text-link">
-              See all products <ArrowRight size={16} />
-            </Link>
-          </div>
-          <ul className="supply-list">
-            {supplyRows.map(({ id, icon: Icon, title, text }) => (
-              <li key={id}>
-                <Link to={`/products#${id}`} className="supply-row">
-                  <Icon size={28} aria-hidden="true" />
-                  <span className="supply-title">{title}</span>
-                  <span className="supply-text">{text}</span>
-                  <ArrowRight size={20} className="supply-arrow" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <SectionHead
+            title="Everything for reliable power"
+            text="Four product areas, one team for supply, installation and service."
+            link="All products"
+            to="/products"
+          />
+          <Bento />
         </div>
       </section>
 
-      <section className="section section-alt">
+      <section className="section section-tint">
         <div className="container">
-          <div className="section-head">
-            <h2>Generators by brand</h2>
+          <SectionHead
+            title="Diesel generators by brand"
+            text="Choose a range and ask us for a quote."
+          />
+          <BrandGrid />
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container why">
+          <Reveal className="why-intro">
+            <h2>Why customers choose RANPOWER</h2>
+            <p className="section-text">
+              We are a sales and service company. Our commitment is the right
+              brand, quality, supply on time and strong after-sales service.
+            </p>
+            <div className="why-stats">
+              {stats.map((s) => (
+                <div key={s.label}>
+                  <strong><CountUp to={s.to} suffix={s.suffix} /></strong>
+                  <span>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          </Reveal>
+          <div className="why-grid">
+            {whyUs.map((w, i) => (
+              <Reveal key={w.title} delay={i * 0.08} className="why-item">
+                <span className="why-check"><Check size={18} /></span>
+                <h3>{w.title}</h3>
+                <p>{w.text}</p>
+              </Reveal>
+            ))}
           </div>
-          <div className="brand-grid">
-            {generatorBrands.map((b) => (
-              <Link key={b.id} to={`/quote?product=${encodeURIComponent(b.quote)}`} className="brand-card">
-                <div className="brand-media">
-                  <SafeImage src={b.image} alt={b.title} />
-                </div>
-                <div className="brand-body">
-                  <h3>{b.title}</h3>
-                  <p>{b.text}</p>
-                  <span className="text-link">Ask for a quote <ArrowRight size={16} /></span>
-                </div>
+        </div>
+      </section>
+
+      <section className="section section-dark">
+        <div className="container lift">
+          <Reveal className="lift-copy">
+            <h2>Elevators and lift parts</h2>
+            <p>
+              Parts for every main lift system. See the elevator brochure, or
+              tell us what part you need.
+            </p>
+            <ul className="lift-chips">
+              {elevatorParts.map((p) => (
+                <li key={p.name}>{p.name}</li>
+              ))}
+            </ul>
+            <div className="lift-actions">
+              <Link to={`/quote?product=${encodeURIComponent('Elevator parts')}`} className="btn btn-primary-on-dark">
+                Ask about lift parts <ArrowRight size={18} />
               </Link>
-            ))}
-          </div>
+              <a href={company.elevatorBrochure} target="_blank" rel="noopener noreferrer" className="btn btn-outline-light">
+                Brochure (PDF) <Download size={18} />
+              </a>
+            </div>
+          </Reveal>
+          <Reveal delay={0.1} className="lift-art">
+            <Illustration name="elevator" />
+          </Reveal>
         </div>
       </section>
 
       <section className="section">
         <div className="container">
-          <div className="section-head">
-            <h2>How we work</h2>
-            <Link to="/services" className="text-link">
-              All services <ArrowRight size={16} />
-            </Link>
+          <SectionHead
+            title="Who we power"
+            text="Electric power solutions for industries, banks, and commercial and residential buildings."
+          />
+          <div className="sector-grid">
+            {sectors.map((s, i) => {
+              const Icon = sectorIcons[s.id]
+              return (
+                <Reveal key={s.id} delay={i * 0.08} className="sector">
+                  <Icon size={30} aria-hidden="true" />
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </Reveal>
+              )
+            })}
           </div>
+        </div>
+      </section>
+
+      <section className="section section-tint">
+        <div className="container">
+          <SectionHead
+            title="How we work"
+            text="From the first call to long-term service."
+            link="All services"
+            to="/services"
+          />
           <ol className="steps">
             {services.slice(0, 3).map((s, i) => (
               <li key={s.id}>
-                <span className="step-no">{i + 1}</span>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
+                <Reveal delay={i * 0.12}>
+                  <span className="step-no">{i + 1}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </Reveal>
               </li>
             ))}
           </ol>
-        </div>
-      </section>
-
-      <section className="section section-alt">
-        <div className="container">
-          <div className="section-head">
-            <h2>Clients we work with</h2>
-            <Link to="/clients" className="text-link">
-              View clients <ArrowRight size={16} />
-            </Link>
-          </div>
-          <ul className="client-list">
-            {clients.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
         </div>
       </section>
 
@@ -504,10 +843,11 @@ function HomePage() {
   )
 }
 
-/* ---------- about ---------- */
+/* ================= about ================= */
 
 function AboutPage() {
   usePageTitle('About')
+  const [photoFailed, setPhotoFailed] = useState(false)
   return (
     <>
       <PageHeader
@@ -517,7 +857,7 @@ function AboutPage() {
 
       <section className="section">
         <div className="container about-grid">
-          <div className="prose">
+          <Reveal className="prose">
             <h2>Who we are</h2>
             <p>
               RANPOWER (RAN Power Engineering) imports, sells, installs and services
@@ -530,58 +870,88 @@ function AboutPage() {
               with government and other organisations, and guidance on local rules
               and regulations.
             </p>
+            <div className="about-stats">
+              {stats.map((s) => (
+                <div key={s.label}>
+                  <strong><CountUp to={s.to} suffix={s.suffix} /></strong>
+                  <span>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          </Reveal>
+
+          <Reveal delay={0.1} className="about-side">
+            {!photoFailed && (
+              <img
+                className="about-photo"
+                src={company.aboutImage}
+                alt="RANPOWER"
+                loading="lazy"
+                onError={() => setPhotoFailed(true)}
+              />
+            )}
+            <div className="detail-card">
+              <h3>Company details</h3>
+              <dl>
+                <div><dt>Company</dt><dd>{company.legalName}</dd></div>
+                <div><dt>Business</dt><dd>Import, sales, installation and after-sales service</dd></div>
+                <div><dt>Corporate office</dt><dd>{company.offices[0].lines.join(', ')}</dd></div>
+                <div><dt>Phone</dt><dd>{company.phones.map((p) => p.display).join(', ')}</dd></div>
+                <div><dt>Email</dt><dd>{company.email}</dd></div>
+              </dl>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="section section-tint">
+        <div className="container mv">
+          <Reveal className="mv-card">
             <h2>Mission</h2>
             <p>
               To deliver high-quality, resource-efficient services that have a
               positive impact on customers and the wider community.
             </p>
+          </Reveal>
+          <Reveal delay={0.1} className="mv-card">
             <h2>Vision</h2>
             <p>
               To support our community by using local talent and resources, keeping
               our sustainability standards up to date, and helping the public and
               the business community understand sustainable living and commerce.
             </p>
-          </div>
-
-          <aside className="plate plate-light">
-            <p className="plate-title">Company details</p>
-            <dl>
-              <div className="plate-row"><dt>Company</dt><dd>{company.legalName}</dd></div>
-              <div className="plate-row"><dt>Business</dt><dd>Import, sales, installation and after-sales service</dd></div>
-              <div className="plate-row"><dt>Corporate office</dt><dd>{company.offices[0].lines.join(', ')}</dd></div>
-              <div className="plate-row"><dt>Phone</dt><dd>{company.phones.map((p) => p.display).join(', ')}</dd></div>
-              <div className="plate-row"><dt>Email</dt><dd>{company.email}</dd></div>
-              <div className="plate-row"><dt>Website</dt><dd>{company.website}</dd></div>
-            </dl>
-          </aside>
-        </div>
-      </section>
-
-      <section className="section section-alt">
-        <div className="container">
-          <div className="section-head"><h2>Our values</h2></div>
-          <div className="value-grid">
-            {values.map((v) => (
-              <div key={v.title} className="value">
-                <h3>{v.title}</h3>
-                <p>{v.text}</p>
-              </div>
-            ))}
-          </div>
+          </Reveal>
         </div>
       </section>
 
       <section className="section">
         <div className="container">
-          <div className="section-head"><h2>Management team</h2></div>
+          <SectionHead title="Our values" />
+          <div className="value-grid">
+            {values.map((v, i) => (
+              <Reveal key={v.title} delay={i * 0.08} className="value">
+                <h3>{v.title}</h3>
+                <p>{v.text}</p>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section section-tint">
+        <div className="container">
+          <SectionHead title="Management team" />
           <div className="people">
-            {management.map((m) => (
-              <div key={m.name} className="person">
+            {management.map((m, i) => (
+              <Reveal key={m.name} delay={i * 0.08} className="person">
+                <span className="avatar" aria-hidden="true">
+                  {m.name.split(' ').filter((w) => /^[A-Z]/.test(w)).slice(-2).map((w) => w[0]).join('')}
+                </span>
                 <h3>{m.name}</h3>
                 {m.role && <p className="person-role">{m.role}</p>}
                 <p>{m.education}</p>
                 <p>{m.experience}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -592,7 +962,7 @@ function AboutPage() {
   )
 }
 
-/* ---------- products ---------- */
+/* ================= products ================= */
 
 function ProductsPage() {
   usePageTitle('Products')
@@ -619,69 +989,85 @@ function ProductsPage() {
 
       <section className="section anchor" id="generators">
         <div className="container">
-          <div className="section-head"><h2>Diesel generators</h2></div>
-          <div className="brand-grid">
-            {generatorBrands.map((b) => (
-              <Link key={b.id} to={`/quote?product=${encodeURIComponent(b.quote)}`} className="brand-card">
-                <div className="brand-media"><SafeImage src={b.image} alt={b.title} /></div>
-                <div className="brand-body">
-                  <h3>{b.title}</h3>
-                  <p>{b.text}</p>
-                  <span className="text-link">Ask for a quote <ArrowRight size={16} /></span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          <SectionHead
+            title="Diesel generators"
+            text="Generator sets in Perkins (UK), Cummins (USA) and other ranges."
+          />
+          <BrandGrid />
         </div>
       </section>
 
-      <section className="section section-alt anchor" id="spare-parts">
-        <div className="container split">
-          <div>
+      <section className="section section-tint anchor" id="spare-parts">
+        <div className="container feature">
+          <Reveal className="feature-art">
+            <Illustration name="parts" />
+          </Reveal>
+          <Reveal delay={0.1} className="feature-copy">
             <h2>Generator spare parts</h2>
-            <p className="lead">
+            <p>
               Spare parts for diesel generators. Tell us the generator brand and
               model and we will help you find what you need.
             </p>
-          </div>
-          <Link to={`/quote?product=${encodeURIComponent('Generator spare parts')}`} className="btn btn-accent">
-            Ask about spare parts <ArrowRight size={18} />
-          </Link>
+            <Link to={`/quote?product=${encodeURIComponent('Generator spare parts')}`} className="btn btn-primary">
+              Ask about spare parts <ArrowRight size={18} />
+            </Link>
+          </Reveal>
         </div>
       </section>
 
       <section className="section anchor" id="elevators">
         <div className="container">
-          <div className="section-head">
-            <h2>Elevators and parts</h2>
-            <a href={company.elevatorBrochure} className="text-link" target="_blank" rel="noreferrer">
-              Elevator brochure (PDF) <Download size={16} />
-            </a>
+          <div className="feature feature-reverse">
+            <Reveal className="feature-art">
+              <Illustration name="elevator" />
+            </Reveal>
+            <Reveal delay={0.1} className="feature-copy">
+              <h2>Elevators and parts</h2>
+              <p>
+                Parts for every main lift system. Download the elevator brochure
+                or ask us about a specific part.
+              </p>
+              <a href={company.elevatorBrochure} className="text-link" target="_blank" rel="noopener noreferrer">
+                Elevator brochure (PDF) <Download size={16} />
+              </a>
+            </Reveal>
           </div>
-          <ul className="chip-grid">
-            {elevatorParts.map((p) => (
-              <li key={p}>
-                <Link to={`/quote?product=${encodeURIComponent('Elevator parts')}`}>{p}</Link>
-              </li>
+          <div className="part-grid">
+            {elevatorParts.map((p, i) => (
+              <Reveal key={p.name} delay={(i % 4) * 0.06}>
+                <Link to={`/quote?product=${encodeURIComponent('Elevator parts')}`} className="part">
+                  <h3>{p.name}</h3>
+                  <p>{p.text}</p>
+                  <ArrowUpRight size={18} className="part-arrow" aria-hidden="true" />
+                </Link>
+              </Reveal>
             ))}
-          </ul>
+          </div>
         </div>
       </section>
 
-      <section className="section section-alt anchor" id="electrical">
+      <section className="section section-tint anchor" id="electrical">
         <div className="container">
-          <div className="section-head"><h2>Electrical equipment</h2></div>
-          <ul className="supply-list">
-            {electricalItems.map((it) => (
-              <li key={it.name}>
-                <Link to={`/quote?product=${encodeURIComponent(it.quote)}`} className="supply-row supply-row-simple">
-                  <span className="supply-title">{it.name}</span>
-                  <span className="supply-text">Ask for a quote</span>
-                  <ArrowRight size={20} className="supply-arrow" aria-hidden="true" />
+          <SectionHead
+            title="Electrical equipment"
+            text="Equipment for voltage control, distribution, power factor and backup power."
+          />
+          <div className="electric-grid">
+            {electricalItems.map((it, i) => (
+              <Reveal key={it.name} delay={(i % 3) * 0.08}>
+                <Link to={`/quote?product=${encodeURIComponent(it.quote)}`} className="electric-card">
+                  <div className="electric-art">
+                    <Illustration name={it.art} />
+                  </div>
+                  <h3>{it.name}</h3>
+                  <p>{it.text}</p>
+                  <span className="text-link">
+                    Ask for a quote <ArrowRight size={16} />
+                  </span>
                 </Link>
-              </li>
+              </Reveal>
             ))}
-          </ul>
+          </div>
         </div>
       </section>
 
@@ -690,9 +1076,7 @@ function ProductsPage() {
   )
 }
 
-/* ---------- services ---------- */
-
-const serviceIcons = { supply: Package, install: Wrench, service: ClipboardList, logistics: Truck }
+/* ================= services ================= */
 
 function ServicesPage() {
   usePageTitle('Services')
@@ -704,29 +1088,27 @@ function ServicesPage() {
       />
       <section className="section">
         <div className="container service-list">
-          {services.map((s) => {
-            const Icon = serviceIcons[s.id] || FileText
-            return (
-              <article key={s.id} className="service">
-                <Icon size={32} aria-hidden="true" />
-                <div>
-                  <h2>{s.title}</h2>
-                  <p>{s.text}</p>
-                </div>
-                <Link to={`/quote?product=${encodeURIComponent(s.quote)}`} className="text-link">
-                  Ask about this <ArrowRight size={16} />
-                </Link>
-              </article>
-            )
-          })}
+          {services.map((s, i) => (
+            <Reveal key={s.id} delay={0.05} className="service">
+              <span className="service-no">{i + 1}</span>
+              <div>
+                <h2>{s.title}</h2>
+                <p>{s.text}</p>
+              </div>
+              <Link to={`/quote?product=${encodeURIComponent(s.quote)}`} className="text-link">
+                Ask about this <ArrowRight size={16} />
+              </Link>
+            </Reveal>
+          ))}
         </div>
       </section>
+      <Faq />
       <CtaBand />
     </>
   )
 }
 
-/* ---------- clients ---------- */
+/* ================= clients ================= */
 
 function ClientsPage() {
   usePageTitle('Clients')
@@ -734,31 +1116,97 @@ function ClientsPage() {
     <>
       <PageHeader
         title="Clients"
-        intro="Organisations that have worked with RANPOWER."
+        intro="Organisations across Bangladesh that rely on RANPOWER for power, lifts and electrical equipment."
       />
+
       <section className="section">
         <div className="container">
-          <ul className="client-list client-list-large">
-            {clients.map((c) => (
-              <li key={c}>{c}</li>
+          <SectionHead
+            title="Our regular clients"
+            text="Our client list keeps growing, and we aim to be a leader in the generator business."
+          />
+          <div className="client-grid">
+            {clients.map((c, i) => (
+              <Reveal key={c.name} delay={(i % 3) * 0.08}>
+                <ClientCard client={c} />
+              </Reveal>
             ))}
-          </ul>
-          <div className="stats-inline">
-            {stats.slice(0, 2).map((s) => (
+          </div>
+
+          <div className="client-stats">
+            {stats.map((s) => (
               <div key={s.label}>
-                <strong>{s.value}</strong>
+                <strong><CountUp to={s.to} suffix={s.suffix} /></strong>
                 <span>{s.label}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
+
+      <section className="section section-tint">
+        <div className="container">
+          <SectionHead
+            title="Who we work with"
+            text="Electric power solutions for every kind of site."
+          />
+          <div className="sector-grid">
+            {sectors.map((s, i) => {
+              const Icon = sectorIcons[s.id]
+              return (
+                <Reveal key={s.id} delay={i * 0.08} className="sector sector-white">
+                  <Icon size={30} aria-hidden="true" />
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </Reveal>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {caseStudies.length > 0 && (
+        <section className="section">
+          <div className="container">
+            <SectionHead title="Selected projects" />
+            <div className="case-grid">
+              {caseStudies.map((c) => (
+                <article key={c.title} className="case">
+                  <p className="case-client">{c.client}{c.year ? `, ${c.year}` : ''}</p>
+                  <h3>{c.title}</h3>
+                  <p>{c.detail}</p>
+                  <p className="case-equipment">{c.equipment}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="section">
+        <div className="container">
+          <SectionHead
+            title="Why clients stay with us"
+            text="The commitment behind every project."
+          />
+          <div className="why-grid why-grid-wide">
+            {whyUs.map((w, i) => (
+              <Reveal key={w.title} delay={i * 0.08} className="why-item">
+                <span className="why-check"><Check size={18} /></span>
+                <h3>{w.title}</h3>
+                <p>{w.text}</p>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <CtaBand />
     </>
   )
 }
 
-/* ---------- contact and quote ---------- */
+/* ================= contact and quote ================= */
 
 function ContactPage() {
   usePageTitle('Contact')
@@ -767,7 +1215,7 @@ function ContactPage() {
       <PageHeader title="Contact" intro="Call, email or send us a message. We will get back to you." />
       <section className="section">
         <div className="container contact-grid">
-          <div className="contact-info">
+          <Reveal className="contact-info">
             <div>
               <h2>Phone</h2>
               {company.phones.map((p) => (
@@ -784,11 +1232,20 @@ function ContactPage() {
                 {o.lines.map((l) => <p key={l}>{l}</p>)}
               </div>
             ))}
-          </div>
-          <div>
-            <h2>Send a message</h2>
-            <InquiryForm variant="contact" />
-          </div>
+            <a href={company.mapLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost-dark">
+              <Navigation size={18} /> Get directions
+            </a>
+            <div>
+              <h2>Follow and connect</h2>
+              <SocialLinks />
+            </div>
+          </Reveal>
+          <Reveal delay={0.1}>
+            <div className="form-card">
+              <h2>Send a message</h2>
+              <InquiryForm variant="contact" />
+            </div>
+          </Reveal>
         </div>
         <div className="container map-wrap">
           <iframe
@@ -800,6 +1257,7 @@ function ContactPage() {
           />
         </div>
       </section>
+      <Faq />
     </>
   )
 }
@@ -814,17 +1272,19 @@ function QuotePage() {
       />
       <section className="section">
         <div className="container quote-grid">
-          <InquiryForm variant="quote" />
-          <aside className="plate plate-light">
-            <p className="plate-title">Prefer to talk?</p>
+          <div className="form-card">
+            <InquiryForm variant="quote" />
+          </div>
+          <aside className="detail-card">
+            <h3>Prefer to talk?</h3>
             <dl>
               {company.phones.map((p) => (
-                <div key={p.tel} className="plate-row">
+                <div key={p.tel}>
                   <dt>Call</dt>
                   <dd><a href={`tel:${p.tel}`}>{p.display}</a></dd>
                 </div>
               ))}
-              <div className="plate-row">
+              <div>
                 <dt>Email</dt>
                 <dd><a href={`mailto:${company.email}`}>{company.email}</a></dd>
               </div>
@@ -843,14 +1303,14 @@ function NotFoundPage() {
       <PageHeader title="Page not found" intro="This page does not exist or has moved." />
       <section className="section">
         <div className="container">
-          <Link to="/" className="btn btn-accent">Go to the home page</Link>
+          <Link to="/" className="btn btn-primary">Go to the home page</Link>
         </div>
       </section>
     </>
   )
 }
 
-/* ---------- app ---------- */
+/* ================= app ================= */
 
 export default function App() {
   return (
