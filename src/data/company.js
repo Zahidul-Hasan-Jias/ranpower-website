@@ -48,6 +48,10 @@ export const company = {
 
   // Photo from the company's current About section (hidden if it cannot load)
   aboutImage: 'https://ranpowerbd.com/public/asset/images/23-min.jpg',
+
+  // Wide photos from the company's current home page slider (hidden if they cannot load)
+  heroImage: 'https://ranpowerbd.com/public/images/slide/Slide-1.jpg',
+  bannerImage: 'https://ranpowerbd.com/public/images/slide/Slide-2.jpg',
 }
 
 // ---------------------------------------------------------------
@@ -61,7 +65,7 @@ export const company = {
 export const socials = [
   { id: 'facebook', label: 'Facebook', url: 'https://www.facebook.com/ranpowereng/' },
   { id: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/company/ran-power-engineering' },
-  { id: 'whatsapp', label: 'WhatsApp', url: '' }, // e.g. 'https://wa.me/8801713036168'
+  { id: 'whatsapp', label: 'WhatsApp', url: 'https://wa.me/8801713036168' }, // e.g. 'https://wa.me/8801713036168'
   { id: 'youtube', label: 'YouTube', url: '' },
 ]
 
@@ -150,7 +154,7 @@ export const electricalItems = [
   {
     name: 'IPS',
     text: 'Battery backup system that supplies power when mains power fails.',
-    art: 'ups',
+    art: 'ips',
     quote: 'UPS / IPS',
   },
 ]
