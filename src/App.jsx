@@ -64,6 +64,7 @@ import {
 } from './data/company'
 import { generatorRanges, liftCategories } from './data/catalog'
 import { getNode, getProduct, countItems, quoteOptionFor } from './data/catalogTools'
+import { supabase } from './lib/supabase'
 
 /* ================= helpers ================= */
 
@@ -71,7 +72,7 @@ function usePageTitle(title) {
   useEffect(() => {
     document.title = title
       ? `${title} | RANPOWER`
-      : 'RANPOWER ENGINEERING'
+      : 'RANPOWER | Diesel generators, elevators and electrical equipment, Dhaka'
   }, [title])
 }
 
@@ -512,16 +513,17 @@ function Faq() {
 }
 
 // One form for both the Contact page and the Quote page.
-// It opens the visitor's email app with the message filled in.
+// It saves the request in the database. If the database is not set up,
+// or saving fails, the visitor can send the same message by email.
 function InquiryForm({ variant }) {
   const [params] = useSearchParams()
   const wanted = params.get('product') || ''
   const item = params.get('item') || ''
   const isQuote = variant === 'quote'
+  const [status, setStatus] = useState('idle') // idle | sending | done | error
+  const [mailHref, setMailHref] = useState('')
 
-  function handleSubmit(e) {
-    e.preventDefault()
-    const d = Object.fromEntries(new FormData(e.currentTarget))
+  function buildMailHref(d) {
     const subject = isQuote
       ? `Quote request: ${d.details && item ? item : d.product || 'General'}`
       : `Website message from ${d.name}`
@@ -535,9 +537,63 @@ function InquiryForm({ variant }) {
       '',
       d.message,
     ].filter((l) => l !== null)
-    window.location.href = `mailto:${company.email}?subject=${encodeURIComponent(
+    return `mailto:${company.email}?subject=${encodeURIComponent(
       subject,
     )}&body=${encodeURIComponent(lines.join('\n'))}`
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    const d = Object.fromEntries(new FormData(e.currentTarget))
+    const href = buildMailHref(d)
+    setMailHref(href)
+
+    // Hidden "website" field: real people leave it empty, spam robots fill it.
+    if (d.website) {
+      setStatus('done')
+      return
+    }
+
+    // Database not set up yet: use the old email way
+    if (!supabase) {
+      window.location.href = href
+      return
+    }
+
+    setStatus('sending')
+    const clean = (v) => (v && String(v).trim() ? String(v).trim() : null)
+    const { error } = await supabase.from('inquiries').insert({
+      source: isQuote ? 'quote' : 'contact',
+      name: String(d.name).trim(),
+      email: String(d.email).trim(),
+      phone: clean(d.phone),
+      company: clean(d.company),
+      product: clean(d.product),
+      details: clean(d.details),
+      message: String(d.message).trim(),
+    })
+    setStatus(error ? 'error' : 'done')
+  }
+
+  if (status === 'done') {
+    return (
+      <div className="sent" role="status">
+        <span className="sent-icon"><Check size={26} /></span>
+        <h2>Thank you, your request was received.</h2>
+        <p>
+          We have saved your details. If it is urgent, call us on{' '}
+          <a href={`tel:${company.phones[0].tel}`}>{company.phones[0].display}</a>.
+        </p>
+        <div className="sent-actions">
+          <a href={mailHref} className="text-link">
+            Also send a copy by email <ArrowRight size={16} />
+          </a>
+          <button type="button" className="btn btn-ghost" onClick={() => setStatus('idle')}>
+            Send another request
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -545,22 +601,22 @@ function InquiryForm({ variant }) {
       <div className="form-row">
         <label>
           Your name
-          <input name="name" required autoComplete="name" />
+          <input name="name" required maxLength={200} autoComplete="name" />
         </label>
         <label>
           Phone
-          <input name="phone" type="tel" autoComplete="tel" />
+          <input name="phone" type="tel" maxLength={50} autoComplete="tel" />
         </label>
       </div>
       <div className="form-row">
         <label>
           Email
-          <input name="email" type="email" required autoComplete="email" />
+          <input name="email" type="email" required maxLength={320} autoComplete="email" />
         </label>
         {isQuote && (
           <label>
             Company
-            <input name="company" autoComplete="organization" />
+            <input name="company" maxLength={200} autoComplete="organization" />
           </label>
         )}
       </div>
@@ -579,6 +635,7 @@ function InquiryForm({ variant }) {
             Product, capacity, quantity or site details
             <input
               name="details"
+              maxLength={500}
               defaultValue={item ? `Product: ${item}` : ''}
               placeholder="Example: 250 kVA, 1 unit, Gazipur"
             />
@@ -587,13 +644,31 @@ function InquiryForm({ variant }) {
       )}
       <label>
         Message
-        <textarea name="message" rows="5" required />
+        <textarea name="message" rows="5" required maxLength={5000} />
       </label>
-      <button type="submit" className="btn btn-primary">
-        {isQuote ? 'Send quote request' : 'Send message'} <ArrowRight size={18} />
+
+      <label className="hp-field" aria-hidden="true">
+        Website
+        <input name="website" tabIndex={-1} autoComplete="off" />
+      </label>
+
+      <button type="submit" className="btn btn-primary" disabled={status === 'sending'}>
+        {status === 'sending' ? 'Sending...' : isQuote ? 'Send quote request' : 'Send message'}
+        {status !== 'sending' && <ArrowRight size={18} />}
       </button>
+
+      {status === 'error' && (
+        <p className="form-error" role="alert">
+          Sorry, we could not save your request just now.{' '}
+          <a href={mailHref}>Send it by email instead</a> or call{' '}
+          <a href={`tel:${company.phones[0].tel}`}>{company.phones[0].display}</a>.
+        </p>
+      )}
+
       <p className="form-note">
-        This opens your email app with the message ready to send to {company.email}.
+        {supabase
+          ? 'Your details are saved securely and used only to reply to your request.'
+          : `This opens your email app with the message ready to send to ${company.email}.`}
       </p>
     </form>
   )
