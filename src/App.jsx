@@ -72,7 +72,7 @@ function usePageTitle(title) {
   useEffect(() => {
     document.title = title
       ? `${title} | RANPOWER`
-      : 'RANPOWER | Diesel generators, elevators and electrical equipment, Dhaka'
+      : 'RANPOWER ENGINEERING'
   }, [title])
 }
 
