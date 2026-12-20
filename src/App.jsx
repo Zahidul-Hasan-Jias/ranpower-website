@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -7,6 +7,7 @@ import {
   Link,
   Navigate,
   useLocation,
+  useNavigate,
   useParams,
   useSearchParams,
 } from 'react-router-dom'
@@ -45,6 +46,7 @@ import {
   Battery,
   Settings,
   Image as ImageIcon,
+  Search,
 } from 'lucide-react'
 import {
   company,
@@ -63,8 +65,20 @@ import {
   management,
 } from './data/company'
 import { generatorRanges, liftCategories } from './data/catalog'
-import { getNode, getProduct, countItems, quoteOptionFor } from './data/catalogTools'
+import {
+  getNode,
+  getProduct,
+  countItems,
+  quoteOptionFor,
+  photoFor,
+  badgeFor,
+  searchProducts,
+} from './data/catalogTools'
 import { supabase } from './lib/supabase'
+
+// The staff page is only downloaded when someone opens /admin
+const AdminPage = lazy(() => import('./pages/AdminPage'))
+const ChatWidget = lazy(() => import('./components/ChatWidget'))
 
 /* ================= helpers ================= */
 
@@ -72,7 +86,7 @@ function usePageTitle(title) {
   useEffect(() => {
     document.title = title
       ? `${title} | RANPOWER`
-      : 'RANPOWER ENGINEERING'
+      : 'RANPOWER | Diesel generators, elevators and electrical equipment, Dhaka'
   }, [title])
 }
 
@@ -282,6 +296,77 @@ function SocialLinks() {
 
 /* ================= header and footer ================= */
 
+function HeaderSearch() {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const navigate = useNavigate()
+  const inputRef = useRef(null)
+  const results = q.trim().length >= 2 ? searchProducts(q).slice(0, 6) : []
+
+  useEffect(() => {
+    if (!open) return
+    inputRef.current?.focus()
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  function go(e) {
+    e.preventDefault()
+    const v = q.trim()
+    if (!v) return
+    setOpen(false)
+    navigate(`/search?q=${encodeURIComponent(v)}`)
+  }
+
+  return (
+    <>
+      <button
+        className="search-toggle"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={open ? 'Close search' : 'Search products'}
+        aria-expanded={open}
+      >
+        {open ? <X size={22} /> : <Search size={22} />}
+      </button>
+      {open && (
+        <div className="search-panel">
+          <div className="container">
+            <form className="search-form" onSubmit={go} role="search">
+              <Search size={20} aria-hidden="true" />
+              <input
+                ref={inputRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search products: 500 kVA, Perkins, cabin, guide shoes..."
+                aria-label="Search products"
+              />
+              <button type="submit" className="btn btn-primary btn-small">Search</button>
+            </form>
+            {results.length > 0 && (
+              <ul className="search-suggest">
+                {results.map(({ item, root }) => (
+                  <li key={item.id}>
+                    <Link to={`/product/${item.id}`} onClick={() => setOpen(false)}>
+                      <span>{item.name}</span>
+                      <small>{root.title}</small>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {q.trim().length >= 2 && results.length === 0 && (
+              <p className="search-empty">No product matches yet. Press Search to see more options.</p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 function Header() {
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -314,14 +399,17 @@ function Header() {
           </Link>
         </nav>
 
-        <button
-          className="nav-toggle"
-          onClick={() => setOpen((o) => !o)}
-          aria-label={open ? 'Close menu' : 'Open menu'}
-          aria-expanded={open}
-        >
-          {open ? <X size={24} /> : <Menu size={24} />}
-        </button>
+        <div className="nav-tools">
+          <HeaderSearch />
+          <button
+            className="nav-toggle"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+          >
+            {open ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
       </div>
     </header>
   )
@@ -677,11 +765,13 @@ function InquiryForm({ variant }) {
 /* ================= product cards ================= */
 
 function ProductCard({ item }) {
-  const meta = item.kva ? `${item.kva.toLocaleString('en-US')} kVA, ${item.type.toLowerCase()}` : ''
+  const badge = badgeFor(item)
+  const meta = item.kva ? `${item.type} \u00b7 ${item.engine}` : ''
   return (
     <Link to={`/product/${item.id}`} className="pcard">
       <div className="pcard-media">
-        <PhotoOrArt src={item.image} alt={item.name} />
+        <PhotoOrArt src={photoFor(item)} alt={item.name} />
+        {badge && <span className={`pcard-badge ${item.kva ? 'is-kva' : ''}`}>{badge}</span>}
       </div>
       <div className="pcard-body">
         <h3>{item.name}</h3>
@@ -757,7 +847,7 @@ function HeroPhotos() {
   const cabin = getProduct('elevator-cabin-mg-cb-017')
   const cards = [
     { cls: 'hp-a', to: '/products/perkins', img: generatorRanges[0].image, label: 'Diesel generators' },
-    { cls: 'hp-b', to: '/products/cabin-design', img: cabin ? cabin.item.image : '', label: 'Lift cabins' },
+    { cls: 'hp-b', to: '/products/cabin-design', img: cabin ? photoFor(cabin.item) : '', label: 'Lift cabins' },
   ]
   return (
     <motion.div
@@ -831,7 +921,7 @@ function SupplyCards() {
   const lift = getProduct('elevator-cabin-mg-cb-023')
   const big = [
     { to: '/products#generators', img: generatorRanges[1].image, title: 'Diesel generators', text: 'Perkins, Cummins and more.' },
-    { to: '/products#elevators', img: lift ? lift.item.image : '', title: 'Elevators and parts', text: 'Cabins and lift parts.' },
+    { to: '/products#elevators', img: lift ? photoFor(lift.item) : '', title: 'Elevators and parts', text: 'Cabins and lift parts.' },
   ]
   const small = [
     { to: '/products#spare-parts', icon: Settings, title: 'Generator spare parts' },
@@ -918,7 +1008,7 @@ function HomePage() {
               const p = getProduct(id)
               return (
                 <Link key={id} to={`/product/${id}`} className="mosaic-item">
-                  <PhotoOrArt src={p ? p.item.image : ''} alt={p ? p.item.name : 'Lift cabin'} />
+                  <PhotoOrArt src={p ? photoFor(p.item) : ''} alt={p ? p.item.name : 'Lift cabin'} />
                 </Link>
               )
             })}
@@ -1136,6 +1226,12 @@ function ProductsPage() {
         title="Products"
         intro="Diesel generators, generator spare parts, elevators and electrical equipment."
       />
+
+      <section className="search-band">
+        <div className="container">
+          <PageSearch />
+        </div>
+      </section>
 
       <nav className="jump" aria-label="Product sections">
         <div className="container jump-inner">
@@ -1382,7 +1478,7 @@ function ProductView({ entry }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: 'easeOut' }}
           >
-            <PhotoOrArt src={item.image} alt={item.name} />
+            <PhotoOrArt src={photoFor(item)} alt={item.name} />
           </motion.div>
 
           <div className="product-info">
@@ -1443,6 +1539,141 @@ function ProductPage() {
   const entry = getProduct(id)
   if (!entry) return <NotFoundPage />
   return <ProductView key={id} entry={entry} />
+}
+
+/* ================= search ================= */
+
+function PageSearch() {
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
+  function go(e) {
+    e.preventDefault()
+    const v = q.trim()
+    if (v) navigate(`/search?q=${encodeURIComponent(v)}`)
+  }
+  return (
+    <form className="page-search" onSubmit={go} role="search">
+      <Search size={20} aria-hidden="true" />
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search all products by name, model or kVA"
+        aria-label="Search products"
+      />
+      <button type="submit" className="btn btn-primary">Search</button>
+    </form>
+  )
+}
+
+const popularSearches = ['500 kVA', 'Perkins', 'Cummins', 'Cabin', 'Guide shoes', 'Traction machine', 'Safety gear']
+
+function SearchPage() {
+  usePageTitle('Search')
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') || ''
+  const [ui, setUi] = useState({ q: '', group: 'all', visible: PAGE_SIZE })
+  // when the words change, start again from "All" and the first page
+  const cur = ui.q === q ? ui : { q, group: 'all', visible: PAGE_SIZE }
+
+  const results = searchProducts(q)
+  const groups = []
+  results.forEach(({ root }) => {
+    const g = groups.find((x) => x.id === root.id)
+    if (g) g.count += 1
+    else groups.push({ id: root.id, title: root.title, count: 1 })
+  })
+  const shown = cur.group === 'all' ? results : results.filter((r) => r.root.id === cur.group)
+  const setQuery = (value) => setParams(value ? { q: value } : {}, { replace: true })
+
+  return (
+    <>
+      <PageHeader title="Search products" intro="Type a model, a power rating or a product name." />
+      <section className="section">
+        <div className="container">
+          <form className="page-search" onSubmit={(e) => e.preventDefault()} role="search">
+            <Search size={20} aria-hidden="true" />
+            <input
+              value={q}
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Example: 500 kVA, Perkins, cabin, guide shoes"
+              aria-label="Search products"
+            />
+          </form>
+
+          {!q.trim() && (
+            <div className="search-hints">
+              <p>Popular searches</p>
+              <div className="chip-row">
+                {popularSearches.map((w) => (
+                  <button key={w} type="button" className="chip" onClick={() => setQuery(w)}>
+                    {w}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {q.trim() && results.length === 0 && (
+            <div className="empty-note search-none">
+              <div>
+                <h2>No products match “{q}”</h2>
+                <p>
+                  Try fewer words or a different spelling. If you cannot find it,
+                  ask us. We may be able to supply it.
+                </p>
+                <Link to={quoteLink('Other', q)} className="btn btn-primary">
+                  Ask about “{q}” <ArrowRight size={18} />
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {results.length > 0 && (
+            <>
+              <p className="search-count">
+                {shown.length} result{shown.length === 1 ? '' : 's'} for “{q}”
+              </p>
+              <div className="chip-row">
+                <button
+                  type="button"
+                  className={`chip ${cur.group === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setUi({ ...cur, group: 'all', visible: PAGE_SIZE })}
+                >
+                  All ({results.length})
+                </button>
+                {groups.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`chip ${cur.group === g.id ? 'is-active' : ''}`}
+                    onClick={() => setUi({ ...cur, group: g.id, visible: PAGE_SIZE })}
+                  >
+                    {g.title} ({g.count})
+                  </button>
+                ))}
+              </div>
+              <div className="pgrid">
+                {shown.slice(0, cur.visible).map(({ item }) => (
+                  <ProductCard key={item.id} item={item} />
+                ))}
+              </div>
+              {cur.visible < shown.length && (
+                <div className="more">
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() => setUi({ ...cur, visible: cur.visible + PAGE_SIZE })}
+                  >
+                    Show more ({shown.length - cur.visible} left)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  )
 }
 
 /* ================= services ================= */
@@ -1697,10 +1928,19 @@ export default function App() {
             <Route path="/products" element={<ProductsPage />} />
             <Route path="/products/:id" element={<CategoryPage />} />
             <Route path="/product/:id" element={<ProductPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/quote" element={<QuotePage />} />
+            <Route
+              path="/admin"
+              element={
+                <Suspense fallback={<div className="container section">Loading...</div>}>
+                  <AdminPage />
+                </Suspense>
+              }
+            />
             {/* old addresses from the first version still work */}
             <Route path="/projects" element={<Navigate to="/clients" replace />} />
             <Route path="/brands" element={<Navigate to="/products#generators" replace />} />
@@ -1708,6 +1948,9 @@ export default function App() {
           </Routes>
         </main>
         <Footer />
+        <Suspense fallback={null}>
+          <ChatWidget />
+        </Suspense>
       </BrowserRouter>
     </MotionConfig>
   )
